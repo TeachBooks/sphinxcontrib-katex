@@ -210,6 +210,13 @@ The rewritten form uses ``\def``,
 so it does not check whether the name already exists.
 LaTeX written in ``raw`` HTML is not rewritten.
 
+Math which shows nothing,
+like a ``math`` directive that only contains definitions,
+is removed from the page after it has run,
+so it leaves no empty space.
+Equations with a number or a label are kept.
+A paragraph that only contained such inline math remains, empty.
+
 Some differences to LaTeX and MathJax remain:
 
 * ``\newcommand`` fails for a name that KaTeX already defines,

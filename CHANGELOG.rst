@@ -20,6 +20,9 @@ Version 0.9.12.dev
   was not rendered, because the LaTeX was not HTML-escaped.
 * Added: support for ``\newcommand`` and ``\renewcommand``
   with a default value for an optional argument in HTML output.
+* Changed: math which shows nothing,
+  e.g. only macro definitions,
+  is removed from HTML pages.
 * Fixed: with the ``globalGroup`` option,
   macros defined in math were not available
   in later formulas of the same page

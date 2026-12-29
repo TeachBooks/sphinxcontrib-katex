@@ -108,6 +108,18 @@ def latex_defs_to_katex_macros(defs):
     return macros
 
 
+# KaTeX output without any visible content
+EMPTY_HTML = '<span class="katex-html" aria-hidden="true"></span>'
+EMPTY_MATHML = '<semantics><mrow></mrow><annotation'
+
+
+def is_empty_math(html):
+    r"""Whether pre-rendered math shows nothing, e.g. only `\newcommand`."""
+    if 'class="katex-html"' in html:
+        return EMPTY_HTML in html
+    return EMPTY_MATHML in html  # KaTeX option output='mathml'
+
+
 def get_latex(node):
     if 'latex' in node.attributes:
         latex = node['latex']  # for Sphinx < 1.8.0
@@ -137,10 +149,16 @@ def prerender(translator, latex, display_mode):
 
 
 def html_visit_math(self, node):
+    if self.builder.config.katex_prerender:
+        # render first, as this also runs any macro definitions
+        html = prerender(self, get_latex(node), False)
+        if is_empty_math(html) and not node['ids']:
+            raise nodes.SkipNode
+
     self.body.append(self.starttag(node, 'span', '', CLASS='math'))
 
     if self.builder.config.katex_prerender:
-        self.body.append(prerender(self, get_latex(node), False))
+        self.body.append(html)
     else:
         self.body.append(
             self.builder.config.katex_inline[0]
@@ -153,6 +171,13 @@ def html_visit_math(self, node):
 
 
 def html_visit_displaymath(self, node):
+    if self.builder.config.katex_prerender:
+        # render first, as this also runs any macro definitions
+        html = prerender(self, get_latex(node), True)
+        # keep equations which have a number or can be linked to
+        if is_empty_math(html) and not (node['number'] or node['ids']):
+            raise nodes.SkipNode
+
     self.body.append(self.starttag(node, 'div', CLASS='math'))
 
     # necessary to e.g. set the id property correctly
@@ -163,7 +188,7 @@ def html_visit_displaymath(self, node):
         self.body.append('</span>')
 
     if self.builder.config.katex_prerender:
-        self.body.append(prerender(self, get_latex(node), True))
+        self.body.append(html)
         self.body.append('</div>')
     elif node['nowrap']:
         self.body.append(self.encode(get_latex(node)))
@@ -305,7 +330,45 @@ def katex_autorenderer_content(app):
     content = dedent('''\
         document.addEventListener("DOMContentLoaded", function() {
           renderMathInElement(document.body, katex_options);
+          removeEmptyMath();
         });
+
+        // Remove math which shows nothing, e.g. only macro definitions
+        function removeEmptyMath() {
+          document.querySelectorAll("span.math, div.math").forEach(
+            function(element) {
+              if (element.id || element.querySelector(".eqno")) {
+                return;
+              }
+              const nodes = Array.from(element.childNodes).filter(
+                function(node) {
+                  return node.textContent.trim() !== "" || node.firstChild;
+                }
+              );
+              if (nodes.length > 0 && nodes.every(isEmptyMath)) {
+                element.remove();
+              }
+            }
+          );
+        }
+
+        // Whether a child of a math element is rendered math without content
+        function isEmptyMath(node) {
+          if (!node.querySelector) {
+            return false;  // text, e.g. LaTeX which was not rendered
+          }
+          const katex = node.matches(".katex") ?
+            node : node.querySelector(".katex");
+          if (!katex) {
+            return false;
+          }
+          const html = katex.querySelector(".katex-html");
+          if (html) {
+            return html.childElementCount === 0;
+          }
+          const row = katex.querySelector("semantics > mrow");
+          return row !== null && row.childElementCount === 0;
+        }
         ''')
     prefix = 'katex_options = {'
     suffix = '}'
