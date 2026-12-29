@@ -12,8 +12,8 @@ Sphinx's HTML writer.
 import atexit
 from contextlib import closing
 from contextlib import contextmanager
-import json
 import itertools
+import json
 import os
 from pathlib import Path
 import re
@@ -205,7 +205,7 @@ def find_end(text, pos, closing=None):
 
 
 def convert_optional_newcommands(latex):
-    r"""Rewrite `\newcommand` with a default value, which KaTeX cannot parse."""
+    r"""Rewrite `\newcommand` with a default, which KaTeX cannot parse."""
     out, done = [], 0
     for match in OPTIONAL_NEWCOMMAND.finditer(latex):
         if match.start() < done:
