@@ -18,6 +18,12 @@ Version 0.9.12.dev
   custom CSS for KaTeX, instead of the default CSS provided by this extension.
 * Fixed: display math containing ``<``, ``>`` or ``&`` without surrounding spaces
   was not rendered, because the LaTeX was not HTML-escaped.
+* Added: support for ``\newcommand`` and ``\renewcommand``
+  with a default value for an optional argument in HTML output.
+* Fixed: with the ``globalGroup`` option,
+  macros defined in math were not available
+  in later formulas of the same page
+  when pre-rendering.
 
 Version 0.9.11 (2025-06-27)
 ---------------------------

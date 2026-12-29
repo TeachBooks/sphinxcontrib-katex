@@ -171,3 +171,48 @@ function into ``katex_options`` and add them to the LaTeX preamble:
     latex_elements = {'preamble': latex_macros}
 
 .. _Sphinx builders: http://www.sphinx-doc.org/en/master/builders.html
+
+
+Macros defined in math
+~~~~~~~~~~~~~~~~~~~~~~
+
+You can also define macros inside math,
+with ``\def``, ``\newcommand`` or ``\renewcommand``.
+By default, such a definition is only known
+in the formula that contains it.
+To use it in later formulas of the same page,
+set the KaTeX option ``globalGroup``:
+
+.. code-block:: python
+
+    katex_options = {'globalGroup': True}
+
+.. code-block:: rst
+
+    .. math::
+
+        \newcommand{\op}[2][\sin]{#1\left(#2\right)}
+
+    Later on the same page: :math:`\op{x}` and :math:`\op[\cos]{x}`.
+
+This works with and without ``katex_prerender``.
+A definition has to come before the formulas that use it,
+and it is not available on other pages.
+For macros used on several pages,
+use ``katex_options`` in ``conf.py``.
+
+KaTeX itself does not support a default value
+for an optional argument,
+like ``[\sin]`` in the example above.
+This extension rewrites such a definition
+for HTML output of the ``math`` directive and role.
+The rewritten form uses ``\def``,
+so it does not check whether the name already exists.
+LaTeX written in ``raw`` HTML is not rewritten.
+
+Some differences to LaTeX and MathJax remain:
+
+* ``\newcommand`` fails for a name that KaTeX already defines,
+  and ``\renewcommand`` fails for a name that is not defined.
+  ``\def`` works in both cases.
+* ``\newenvironment`` is not supported.

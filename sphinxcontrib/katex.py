@@ -13,6 +13,7 @@ import atexit
 from contextlib import closing
 from contextlib import contextmanager
 import json
+import itertools
 import os
 from pathlib import Path
 import re
@@ -109,18 +110,37 @@ def latex_defs_to_katex_macros(defs):
 
 def get_latex(node):
     if 'latex' in node.attributes:
-        return node['latex']  # for Sphinx < 1.8.0
+        latex = node['latex']  # for Sphinx < 1.8.0
     else:
-        return node.astext()  # for Sphinx >= 1.8.0
+        latex = node.astext()  # for Sphinx >= 1.8.0
+    return convert_optional_newcommands(latex)
+
+
+_scope_counter = itertools.count()
+
+
+def prerender(translator, latex, display_mode):
+    """Render one formula of the page that `translator` is writing.
+
+    With `globalGroup`, definitions carry over to later formulas of the page,
+    as they do with the auto-renderer in the browser.
+    """
+    options = dict(translator.builder._katex_config_options)
+    options['displayMode'] = display_mode
+    scope = None
+    if options.get('globalGroup'):
+        # Sphinx uses a new translator for every page
+        if not hasattr(translator, '_katex_scope'):
+            translator._katex_scope = f'{os.getpid()}-{next(_scope_counter)}'
+        scope = translator._katex_scope
+    return render_latex(latex, options, scope)
 
 
 def html_visit_math(self, node):
     self.body.append(self.starttag(node, 'span', '', CLASS='math'))
 
     if self.builder.config.katex_prerender:
-        options = self.builder._katex_config_options
-        options['displayMode'] = False
-        self.body.append(render_latex(get_latex(node), options))
+        self.body.append(prerender(self, get_latex(node), False))
     else:
         self.body.append(
             self.builder.config.katex_inline[0]
@@ -143,9 +163,7 @@ def html_visit_displaymath(self, node):
         self.body.append('</span>')
 
     if self.builder.config.katex_prerender:
-        options = self.builder._katex_config_options
-        options["displayMode"] = True
-        self.body.append(render_latex(get_latex(node), options))
+        self.body.append(prerender(self, get_latex(node), True))
         self.body.append('</div>')
     elif node['nowrap']:
         self.body.append(self.encode(get_latex(node)))
@@ -157,6 +175,63 @@ def html_visit_displaymath(self, node):
         self.body.append('</div>\n')
 
     raise nodes.SkipNode
+
+
+# \newcommand{\name}[n][  (also \renewcommand, starred, name without braces)
+OPTIONAL_NEWCOMMAND = re.compile(
+    r"\\(?:re)?newcommand\*?\s*"
+    r"(?:\{\s*\\(?P<braced>[A-Za-z]+)\s*\}|\\(?P<bare>[A-Za-z]+))"
+    r"\s*\[\s*(?P<num>[1-9])\s*\]\s*\["
+)
+TEX_TOKEN = re.compile(r"\\[A-Za-z]+|\\.|.", re.S)
+
+
+def find_end(text, pos, closing=None):
+    """Return the position after the next token or {group}.
+
+    With `closing`, return the position after the first `closing`
+    character outside braces instead.
+    Return None if the text ends or the braces do not match.
+    """
+    depth = 0
+    while match := TEX_TOKEN.match(text, pos):
+        token, pos = match[0], match.end()
+        depth += {'{': 1, '}': -1}.get(token, 0)
+        if depth < 0:
+            return None
+        if depth == 0 and (closing is None or token == closing):
+            return pos
+    return None
+
+
+def convert_optional_newcommands(latex):
+    r"""Rewrite `\newcommand` with a default value, which KaTeX cannot parse."""
+    out, done = [], 0
+    for match in OPTIONAL_NEWCOMMAND.finditer(latex):
+        if match.start() < done:
+            continue
+        end_default = find_end(latex, match.end(), closing=']')
+        if end_default is None:
+            continue
+        start = re.compile(r'\s*').match(latex, end_default).end()
+        end = find_end(latex, start)
+        if end is None:
+            continue
+        body = latex[start:end]
+        if body.startswith('{'):
+            body = body[1:-1]
+        default = latex[match.end():end_default - 1]
+        name = '\\' + (match['braced'] or match['bare'])
+        params = ''.join(f'#{n}' for n in range(2, int(match['num']) + 1))
+        out.append(latex[done:match.start()])
+        out.append(
+            f'\\def{name}{{\\@ifnextchar[{{{name}Args}}'
+            f'{{{name}Args[{{{default}}}]}}}}'
+            f'\\def{name}Args[#1]{params}{{{body}}}'
+        )
+        done = end
+    out.append(latex[done:])
+    return ''.join(out)
 
 
 def builder_inited(app):
@@ -591,7 +666,7 @@ class KaTeXServer:
             return json.loads(serialized)
 
 
-def render_latex(latex, options=None):
+def render_latex(latex, options=None, scope=None):
     """Ask the KaTeX server to render some LaTeX.
 
     Parameters
@@ -600,6 +675,8 @@ def render_latex(latex, options=None):
         LaTeX to render
     options : optional dict
         KaTeX options such as displayMode
+    scope : optional str
+        Formulas with the same scope share their global macro definitions
     """
     # Combine caller-defined options with the default options
     katex_options = KATEX_DEFAULT_OPTIONS
@@ -609,6 +686,8 @@ def render_latex(latex, options=None):
 
     server = KaTeXServer.get()
     request = {"latex": latex, "katex_options": katex_options}
+    if scope is not None:
+        request["scope"] = scope
 
     try:
         response = server.render(request, RENDER_TIMEOUT)

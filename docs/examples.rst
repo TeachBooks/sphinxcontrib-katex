@@ -20,6 +20,8 @@ Macros
 ------
 
 You can define macros directly in your math directive.
+To use them in later math directives of the same page,
+see :ref:`macros`.
 
 .. code-block:: rst
 

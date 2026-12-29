@@ -37,6 +37,9 @@ process.argv.forEach(function(arg) {
 
 const katex = require(katex_path);
 
+// Macros of each scope (page), filled by KaTeX when globalGroup is set
+const scopes = new Map();
+
 let listen_options = {};
 if (socket !== null) {
     listen_options["path"] = socket;
@@ -118,6 +121,14 @@ function handleRequest(client, serialized) {
     try {
         let latex = request["latex"];
         let options = request["katex_options"] || {};
+        const scope = request["scope"];
+        if (scope !== undefined) {
+            if (!scopes.has(scope)) {
+                // every page starts with the macros from the configuration
+                scopes.set(scope, Object.assign({}, options.macros));
+            }
+            options.macros = scopes.get(scope);
+        }
         // this is where math latex equation is processed
         let html = katex.renderToString(latex, options);
 
