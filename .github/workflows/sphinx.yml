@@ -32,7 +32,7 @@ jobs:
         python-version: ${{ env.python-version }}
 
     - name: Install uv
-      uses: astral-sh/setup-uv@v10
+      uses: astral-sh/setup-uv@v10.4.2
 
     - name: Test HTML builder with sphinx ${{ matrix.sphinx-version }}
       run: |
