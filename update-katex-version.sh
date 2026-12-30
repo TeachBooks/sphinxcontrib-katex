@@ -1,6 +1,9 @@
 #!/bin/bash
 
-NEW_VERSION=$(curl -s 'https://registry.npmjs.org/katex' | jq '.["dist-tags"]["latest"]')
+# Stop on errors, e.g. a failed download
+set -euo pipefail
+
+NEW_VERSION=$(curl -fsSL 'https://registry.npmjs.org/katex' | jq '.["dist-tags"]["latest"]')
 CURRENT_VERSION=$(awk '/katex_version =/{print $3}' sphinxcontrib/katex.py)
 
 # Remove "" and '' around version
@@ -28,9 +31,9 @@ KATEX_URL="https://cdn.jsdelivr.net/npm/katex@${NEW_VERSION}/dist"
 
 # Download JS files
 echo "Updating katex.min.js"
-curl -s ${KATEX_URL}/katex.min.js --output sphinxcontrib/katex.min.js
+curl -fsSL ${KATEX_URL}/katex.min.js --output sphinxcontrib/katex.min.js
 echo "Updating auto-render.min.js"
-curl -s ${KATEX_URL}/contrib/auto-render.min.js --output sphinxcontrib/auto-render.min.js
+curl -fsSL ${KATEX_URL}/contrib/auto-render.min.js --output sphinxcontrib/auto-render.min.js
 
 # Update Python file
 echo "Updating katex.py"
@@ -43,3 +46,13 @@ sed -i "s/${CURRENT_VERSION}/${NEW_VERSION}/" README.rst
 # Update Read The Docs configuration
 echo "Updating .readthedocs.yaml"
 sed -i "s/katex@${CURRENT_VERSION}/katex@${NEW_VERSION}/" .readthedocs.yaml
+
+# Update changelog: keep a single KaTeX entry in the topmost version section
+echo "Updating CHANGELOG.rst"
+awk -v entry="* Changed: use KaTeX ${NEW_VERSION}" '
+    /^Version / { section++ }
+    section == 1 && /^\* Changed: use KaTeX / { if (!done) print entry; done = 1; next }
+    section == 1 && /^\* / && !done { print entry; done = 1 }
+    { print }
+' CHANGELOG.rst > CHANGELOG.rst.tmp
+mv CHANGELOG.rst.tmp CHANGELOG.rst
