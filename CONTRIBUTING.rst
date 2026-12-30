@@ -109,6 +109,15 @@ execute:
 
 and commit the resulting changes.
 
+The ``Update KaTeX`` workflow runs this script every Monday
+(it can also be started manually)
+and opens a pull request if a new version is available.
+It requires the repository setting
+"Allow GitHub Actions to create and approve pull requests".
+Before opening it, the workflow runs the tests on the new version
+and lists the results in the pull request description.
+If a test fails, the pull request is opened as a draft.
+
 
 Creating a New Release
 ^^^^^^^^^^^^^^^^^^^^^^
