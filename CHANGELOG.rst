@@ -9,6 +9,7 @@ and this project adheres to `Semantic Versioning`_.
 Version 0.9.12.dev
 ---------------------------
 
+* Changed: use KaTeX 0.19.5
 * Added: opt-in ``katex_inherit_font`` config (with ``katex_inherit_font_path``)
   that injects a JS file so KaTeX text tokens use the page body font.
   Text tokens also get normal style, weight and a reduced size in CSS.
