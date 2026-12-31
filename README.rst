@@ -98,6 +98,21 @@ the server and loading of the page in the browser will be faster.
 On your server you must have a ``katex`` executable installed and in your PATH
 as described in the Installation section.
 
+When pre-rendering, a Sphinx warning is logged
+for every formula which KaTeX cannot parse,
+and the formula is highlighted as an error in the HTML page.
+Use ``sphinx-build -W`` to turn these warnings into errors,
+or silence them in ``conf.py`` with:
+
+.. code-block:: python
+
+    suppress_warnings = ['katex.parse']
+
+Setting ``throwOnError: true`` in ``katex_options``
+instead stops the build at the first such formula.
+Only pages which Sphinx writes are checked,
+use ``sphinx-build -E -a`` to check all of them.
+
 If ``katex_inherit_font`` is set to ``True``, text inside math inherits the font
 of the surrounding html body (similar to the option `mtextInheritFont` from MathJax).
 

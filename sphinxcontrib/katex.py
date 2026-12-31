@@ -32,8 +32,11 @@ from docutils import nodes
 import json5
 from sphinx.errors import ExtensionError
 from sphinx.locale import _
+from sphinx.util import logging
 from sphinx.util.osutil import copyfile
 
+
+logger = logging.getLogger(__name__)
 
 __version__ = '0.9.12.dev'
 katex_version = '0.19.5'
@@ -131,7 +134,7 @@ def get_latex(node):
 _scope_counter = itertools.count()
 
 
-def prerender(translator, latex, display_mode):
+def prerender(translator, node, display_mode):
     """Render one formula of the page that `translator` is writing.
 
     With `globalGroup`, definitions carry over to later formulas of the page,
@@ -145,13 +148,25 @@ def prerender(translator, latex, display_mode):
         if not hasattr(translator, '_katex_scope'):
             translator._katex_scope = f'{os.getpid()}-{next(_scope_counter)}'
         scope = translator._katex_scope
-    return render_latex(latex, options, scope)
+
+    def warn(message):
+        # KaTeX underlines the offending token with U+0332, including
+        # trailing whitespace, which shows up as a stray "_"
+        message = re.sub(r'\s\u0332', '', message)
+        # keep the warning on one line
+        message = re.sub(r'\s*\n\s*', ' ', message).strip()
+        logger.warning(
+            '%s', message,
+            location=node, type='katex', subtype='parse',
+        )
+
+    return render_latex(get_latex(node), options, scope, warn)
 
 
 def html_visit_math(self, node):
     if self.builder.config.katex_prerender:
         # render first, as this also runs any macro definitions
-        html = prerender(self, get_latex(node), False)
+        html = prerender(self, node, False)
         if is_empty_math(html) and not node['ids']:
             raise nodes.SkipNode
 
@@ -173,7 +188,7 @@ def html_visit_math(self, node):
 def html_visit_displaymath(self, node):
     if self.builder.config.katex_prerender:
         # render first, as this also runs any macro definitions
-        html = prerender(self, get_latex(node), True)
+        html = prerender(self, node, True)
         # keep equations which have a number or can be linked to
         if is_empty_math(html) and not (node['number'] or node['ids']):
             raise nodes.SkipNode
@@ -729,7 +744,7 @@ class KaTeXServer:
             return json.loads(serialized)
 
 
-def render_latex(latex, options=None, scope=None):
+def render_latex(latex, options=None, scope=None, on_warning=None):
     """Ask the KaTeX server to render some LaTeX.
 
     Parameters
@@ -740,6 +755,9 @@ def render_latex(latex, options=None, scope=None):
         KaTeX options such as displayMode
     scope : optional str
         Formulas with the same scope share their global macro definitions
+    on_warning : optional callable
+        Called with the error message if KaTeX could not parse the LaTeX
+        and `throwOnError` is false
     """
     # Combine caller-defined options with the default options
     katex_options = KATEX_DEFAULT_OPTIONS
@@ -754,6 +772,9 @@ def render_latex(latex, options=None, scope=None):
 
     try:
         response = server.render(request, RENDER_TIMEOUT)
+
+        if "warning" in response and on_warning is not None:
+            on_warning(response["warning"])
 
         if "html" in response:
             return response["html"]

@@ -130,13 +130,37 @@ function handleRequest(client, serialized) {
             options.macros = scopes.get(scope);
         }
         // this is where math latex equation is processed
-        let html = katex.renderToString(latex, options);
+        let response = render(latex, options);
 
-        let response = { "html": html };
         sendMessage(client, JSON.stringify(response));
     } catch (e) {
         let response = { "error": e.message };
         sendMessage(client, JSON.stringify(response));
+    }
+}
+
+// With throwOnError=false, KaTeX hides parse errors in its output.
+// Render strictly first, so that we can report them.
+function render(latex, options) {
+    if (options.throwOnError !== false) {
+        return { "html": katex.renderToString(latex, options) };
+    }
+    options.macros = options.macros || {};
+    const saved = Object.assign({}, options.macros);
+    try {
+        const strict = Object.assign({}, options, { "throwOnError": true });
+        return { "html": katex.renderToString(latex, strict) };
+    } catch (e) {
+        if (!(e instanceof katex.ParseError)) {
+            throw e;
+        }
+        // undo definitions of the failed attempt
+        Object.keys(options.macros).forEach(key => delete options.macros[key]);
+        Object.assign(options.macros, saved);
+        return {
+            "html": katex.renderToString(latex, options),
+            "warning": e.message
+        };
     }
 }
 

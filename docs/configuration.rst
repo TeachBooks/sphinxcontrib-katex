@@ -1,3 +1,3 @@
 .. include:: ../README.rst
     :start-line: 73
-    :end-line: 124
+    :end-line: 139
